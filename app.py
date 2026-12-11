@@ -74,7 +74,6 @@ MANIFEST_ACCEPT = (
 # --------------------------
 @dataclass
 class DownloadStats:
-    total_size: int = 0
     downloaded_size: int = 0
     speeds: List[float] = field(default_factory=list)
 
@@ -313,7 +312,6 @@ def download_file_chunked(session, url, headers, save_path, desc, expected_diges
                             f.write(chunk)
                             downloaded_size += len(chunk)
                             progress.update_layer(desc, downloaded_size)
-                            progress.stats.total_size += len(chunk)
 
                             now = time.time()
                             if now - last_update >= 0.5:
@@ -1332,12 +1330,23 @@ with gr.Blocks(title="Docker 镜像离线下载工具", fill_width=True) as demo
     demo.queue(default_concurrency_limit=4)
 
 if __name__ == "__main__":
+    host = os.environ.get("DOCKER_PULL_HOST", "0.0.0.0").strip() or "0.0.0.0"
+    port_value = os.environ.get("DOCKER_PULL_PORT", "7860").strip()
+    try:
+        port = int(port_value)
+    except ValueError:
+        port = 7860
+        print(f"⚠️ DOCKER_PULL_PORT={port_value!r} 无效，已回退到 7860")
+    inbrowser = os.environ.get("DOCKER_PULL_INBROWSER", "1").strip().lower() not in {"0", "false", "no", "off"}
+    debug = os.environ.get("DOCKER_PULL_ENV", "prod").strip().lower() == "dev"
+
     print(f"🚀 服务启动中...\n💡 请在浏览器访问下方 URL 打开 UI 界面。")
     favicon_path = Path(__file__).resolve().parent / "favicon.ico"
     demo.launch(
-        server_name="0.0.0.0",
-        server_port=7860,
-        inbrowser=True,
+        server_name=host,
+        server_port=port,
+        inbrowser=inbrowser,
+        debug=debug,
         theme=gr.themes.Soft(primary_hue="blue"),
         css=CUSTOM_CSS,
         favicon_path=str(favicon_path) if favicon_path.exists() else None

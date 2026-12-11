@@ -56,10 +56,6 @@ class FakeSession:
         self.closed = True
 
 
-def make_digest(prefix: str) -> str:
-    return "sha256:" + prefix * 64
-
-
 def make_layer_blob(payload: bytes) -> bytes:
     """构造符合 gzip 格式的镜像层数据。"""
     return gzip.compress(payload)

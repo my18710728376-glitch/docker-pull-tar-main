@@ -341,31 +341,47 @@ Linux 请根据所用防火墙工具（`ufw`、`firewalld`）放行对应端口�
 
 ### 4.8 修改监听地址或端口
 
-编辑 [app.py](./app.py) 末尾的启动参数：
+推荐通过环境变量或一键脚本设置，无需改动源码：
 
-```python
-demo.launch(
-    server_name="0.0.0.0",   # 仅本机使用可改为 127.0.0.1
-    server_port=7860,         # 按需修改端口
-    inbrowser=True,
-    theme=gr.themes.Soft(primary_hue="blue"),
-    css=CUSTOM_CSS,
-    favicon_path=str(favicon_path) if favicon_path.exists() else None
-)
+```bash
+# Windows PowerShell
+$env:DOCKER_PULL_PORT = "9000"
+$env:DOCKER_PULL_HOST = "127.0.0.1"
+python app.py
+
+# Linux / macOS
+DOCKER_PULL_PORT=9000 DOCKER_PULL_HOST=127.0.0.1 python app.py
+
+# 或使用一键脚本
+python start.py --port 9000 --host 127.0.0.1
 ```
 
-修改 `server_port` 会同时改变控制台输出的访问地址。若端口被占用，请参考[常见问题排查](#十一常见问题排查)。
+参数优先级：命令行 > 环境变量 > `launch.json` > 默认值（`0.0.0.0:7860`）。若端口被占用，请参考[常见问题排查](#十一常见问题排查)。
 
 ### 4.9 停止与后台运行
 
-- **停止**：在运行服务的终端按 `Ctrl+C`。
-- **Linux/macOS 后台运行**：
+- **前台启动**：`python app.py` 或 `python start.py`，停止按 `Ctrl+C`。
+- **一键脚本后台运行**：`python start.py --background`，日志写入 `launcher.log`；停止用 `python start.py --stop`，查看状态用 `python start.py --status`。
+- **手动后台运行**（Linux/macOS）：`nohup python app.py > app.log 2>&1 &`；Windows 可新开 PowerShell 窗口运行或使用任务计划程序。
+
+### 4.10 一键启动脚本（推荐）
+
+[start.py](./start.py) 是跨平台的自动化部署与启动入口，依次完成：环境检查 → 配置初始化 → 依赖安装 → 源码语法校验 → 启动服务。关键步骤输出清晰日志，失败时给出可操作建议。
 
 ```bash
-nohup python app.py > app.log 2>&1 &
+python start.py                          # 前台启动（默认端口 7860）
+python start.py --background             # 后台无窗口启动，日志写入 launcher.log
+python start.py --port 9000 --env dev    # 指定端口与开发环境
+python start.py --test                   # 启动前运行 pytest（需 requirements-dev.txt）
+python start.py --status                 # 查看服务状态
+python start.py --stop                   # 停止脚本启动的后台服务
+python start.py --restart                # 重启已运行实例
+python start.py --init-config            # 生成 launch.json 配置模板
 ```
 
-- **Windows 后台运行**：可新开 PowerShell 窗口执行启动命令，或使用任务计划程序；日志输出在启动窗口或重定向文件中。
+配置优先级从高到低：命令行参数 > 环境变量（见 `.env.example`）> `launch.json` > 默认值。`launch.json` 可设置 `port`、`host`、`env`、`background`、`browser`、`install`、`test`、`verbose`、`venv`、`output_dir`、`registry`、`config_file`。
+
+脚本可重复执行：虚拟环境与依赖未变化时直接复用；`registry_config.json` 已存在时不覆盖；服务已在运行时不会重复启动（除非 `--restart`）。首次运行会按需创建虚拟环境、安装 `requirements.txt`、生成空的 `registry_config.json` 并确保输出目录存在。本项目为纯 Python B/S 服务，没有前端打包或 EXE 构建步骤。
 
 ---
 
@@ -558,6 +574,7 @@ docker tag kite-org/kite:v0.15.1 ghcr.io/kite-org/kite:v0.15.1
 ```text
 docker-pull-tar-main/
 ├── app.py                            # 唯一运行入口：Gradio Web 服务、拉取逻辑、搜索与文件管理
+├── start.py                          # 一键启动脚本：环境/依赖检查、配置初始化、服务启停
 ├── registry_config.py                # 仓库配置加载、地址解析与前缀替换、连通性预检查
 ├── official_images.py                # 7 组官方镜像清单与本地检索、分页常量
 ├── requirements.txt                  # Web 运行依赖
@@ -591,7 +608,9 @@ docker-pull-tar-main/
 | 文件 | 是否入库 | 用途 |
 | --- | --- | --- |
 | `registry_config.example.json` | 是 | 仓库配置模板，复制为 `registry_config.json` 后修改 |
-| `registry_config.json` | 否 | 本地仓库配置，可能包含内网地址 |
+| `registry_config.json` | 否 | 本地仓库配置，可能包含内网地址；首次启动时初始化为空配置 |
+| `launch.json` | 否 | 一键脚本参数配置，由 `python start.py --init-config` 生成 |
+| `.launcher.pid` / `launcher.log` | 否 | 后台服务进程记录与运行日志，由一键脚本生成 |
 | `.env.example` | 是 | 环境变量清单模板，不自动加载，仅作设置参考 |
 | `pyproject.toml` | 是 | pytest 测试路径与告警过滤配置 |
 
@@ -600,6 +619,7 @@ docker-pull-tar-main/
 | 模块 | 职责 |
 | --- | --- |
 | `app.py` | 页面构建、事件绑定、下载执行器、进度展示、Tag 获取、文件管理 |
+| `start.py` | 一键部署与启停：环境检查、依赖安装、参数初始化、源码校验、服务启动/停止 |
 | `registry_config.py` | 预置仓库、配置解析、环境变量优先级、镜像引用重写、`/v2/` 连通性检查 |
 | `official_images.py` | 官方镜像分组数据、精确/模糊检索、分组归一化、默认分页大小 |
 

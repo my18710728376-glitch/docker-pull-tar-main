@@ -20,6 +20,8 @@ downloads/*
 # ---------- 本地配置（可能包含内网地址，不入库） ----------
 .env
 registry_config.json
+launch.json
+.launcher.pid
 
 # ---------- 编辑器与操作系统 ----------
 .idea/
